@@ -8,7 +8,12 @@
 <meta name="description" content="Jogo de plataforma com bandeiras do mundo: escolha sua bandeira e seu personagem, pegue só a certa e pule ou atire nas outras. Desenvolvido por Heitor e Vinícius.">
 <meta name="author" content="Heitor e Vinícius">
 <link rel="icon" type="image/png" href="../favicon.png">
-<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aventura">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:site_name" content="Caça-Bandeiras">
@@ -161,6 +166,20 @@ kbd{font:700 .8rem system-ui;background:var(--surface);border:1px solid var(--li
   .card>div{padding:12px 16px;gap:6px}
   .card .flagbig{font-size:3rem}
 }
+/* tela baixa (Safari com abas, celulares pequenos): placar compacto e botões menores */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:420px){
+  .stats{flex-direction:row;flex-wrap:wrap;justify-content:center;max-width:150px;gap:2px 10px;font-size:.95rem}
+  .hearts svg{width:19px;height:19px}
+  .icon-btn{width:36px;height:36px;border-radius:12px}
+  .icon-btn svg{width:18px;height:18px}
+  .target{padding:6px 10px}.target i{font-size:2.1rem}.target b{font-size:1rem}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:330px){
+  .pad button{width:56px;height:56px}
+  .pad button svg{width:26px;height:26px}
+  .padL,.padR{gap:8px}
+  .target small{display:none}
+}
 </style>
 <section class="game" id="game" hidden>
   <div class="target" id="hudL"><i id="hFlag"></i><div><small>Pegue só</small><b id="hName"></b><div class="dots" id="hDots"></div></div></div>
@@ -170,6 +189,7 @@ kbd{font:700 .8rem system-ui;background:var(--surface);border:1px solid var(--li
     <span class="pts" id="hPts">0</span>
     <span class="btns" style="display:flex;gap:8px">
       <button class="icon-btn" id="soundBtn" aria-label="Som"></button>
+      <button class="icon-btn" id="fsBtn" aria-label="Tela cheia" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button class="icon-btn" id="pauseBtn" aria-label="Pausar"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/></svg></button>
     </span>
   </div>
@@ -366,6 +386,31 @@ const SND_OFF = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9h4l5-
 const anySound = () => soundOn() || $('#optMus').checked;
 const drawSoundBtn = () => { $('#soundBtn').innerHTML = anySound() ? SND_ON : SND_OFF; $('#soundBtn').setAttribute('aria-label', anySound() ? 'Desligar som e música' : 'Ligar som e música'); };
 $('#soundBtn').addEventListener('click', () => { const on = !anySound(); $('#optSom').checked = on; $('#optMus').checked = on; savePrefs(); drawSoundBtn(); on ? startMusic() : stopMusic(); });
+
+/* ================= Tela cheia e app de tela inicial ================= */
+{
+  const root = document.documentElement;
+  const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+  const canFs = !standalone && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fsBtn = $('#fsBtn');
+  fsBtn.hidden = !canFs;
+  fsBtn.addEventListener('click', async () => {
+    try {
+      if (fsEl()) await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen());
+      else {
+        await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen());
+        try { await screen.orientation.lock('landscape'); } catch (e) {}
+      }
+    } catch (e) {}
+  });
+  const onFs = () => { fsBtn.setAttribute('aria-label', fsEl() ? 'Sair da tela cheia' : 'Tela cheia'); setTimeout(fit, 120); };
+  document.addEventListener('fullscreenchange', onFs);
+  document.addEventListener('webkitfullscreenchange', onFs);
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)) {
+    addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+}
 
 /* ================= Música de fundo (gerada na hora) ================= */
 const MELODY = [72,0,76,0,79,0,76,0,74,0,72,0,74,76,0,0, 72,0,69,0,72,0,76,0,74,0,72,0,69,0,0,0, 69,0,72,0,77,0,76,0,74,0,72,0,74,0,76,0, 74,0,71,0,74,0,79,0,77,0,76,0,74,0,71,0];
