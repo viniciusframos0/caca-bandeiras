@@ -351,33 +351,72 @@ async function loadFlagFont() {
 }
 
 /* ================= Som e voz ================= */
-let audio = null;
+let audio = null, SFX = null, NOISE = null;
 const soundOn = () => $('#optSom').checked;
 function ac() {
-  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (!audio) {
+    /* no iPhone, toca o som do jogo mesmo com a chave do silencioso (o botão de som do jogo continua valendo) */
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+  }
   if (audio.state === 'suspended') audio.resume();
+  if (!SFX) {
+    const comp = audio.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .15;
+    SFX = audio.createGain(); SFX.gain.value = 1; SFX.connect(comp).connect(audio.destination);
+    NOISE = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
   return audio;
 }
-function tone(f, d, type = 'sine', delay = 0, vol = .1, slide = 0) {
+/* nota: frequência, duração, forma, atraso, volume, deslize até, vibrato */
+function tone(f, d, type = 'sine', delay = 0, vol = .2, slide = 0, vib = 0) {
   if (!soundOn()) return;
   const a = ac(); if (!a) return;
   const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + delay;
   o.type = type; o.frequency.setValueAtTime(f, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
-  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-  o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + .05);
+  if (vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = 6; lg.gain.value = vib; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + d + .05); }
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .012); g.gain.setValueAtTime(vol, t + d * .6); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g).connect(SFX); o.start(t); o.stop(t + d + .05);
+}
+function noise(d, freq, kind = 'bandpass', delay = 0, vol = .3, q = 1) {
+  if (!soundOn()) return;
+  const a = ac(); if (!a) return;
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime + delay;
+  src.buffer = NOISE; f.type = kind; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  src.connect(f).connect(g).connect(SFX); src.start(t); src.stop(t + d + .05);
+}
+/* abaixa a música um instante para o som importante aparecer */
+function duck(depth = .25, hold = .35) {
+  if (!MUS.out || !audio || !MUS.timer) return;
+  const g = MUS.out.gain, t = audio.currentTime;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(.4 * depth, t + .03);
+  g.setValueAtTime(.4 * depth, t + hold); g.linearRampToValueAtTime(.4, t + hold + .3);
 }
 const sfx = {
-  jump() { tone(380, .16, 'square', 0, .05, 760); },
-  jump2() { tone(600, .14, 'square', 0, .05, 1300); tone(900, .1, 'triangle', .05, .04, 1600); },
-  combo(n) { tone(520 + n * 120, .12, 'square', 0, .06, 1040 + n * 240); },
-  shoot() { tone(1200, .08, 'triangle', 0, .06, 600); },
-  stomp() { tone(220, .12, 'square', 0, .08, 90); tone(660, .1, 'triangle', .05, .06); },
-  pop() { tone(520, .09, 'triangle', 0, .06, 300); },
-  hurt() { tone(260, .3, 'sawtooth', 0, .07, 90); },
-  got() { tone(660, .12, 'triangle'); tone(880, .12, 'triangle', .09); tone(1320, .22, 'triangle', .18); },
-  level() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, .22, 'triangle', i * .1)); },
-  over() { [523, 440, 349, 262].forEach((f, i) => tone(f, .3, 'triangle', i * .18)); }
+  /* pulo: "boing" que sobe */
+  jump() { tone(260, .18, 'square', 0, .16, 620); tone(520, .14, 'triangle', .02, .12, 1040); },
+  /* pulo duplo: mais agudo, com brilho */
+  jump2() { tone(520, .16, 'square', 0, .15, 1250); tone(1300, .12, 'triangle', .06, .12, 2100); tone(2100, .08, 'sine', .12, .08); },
+  /* tiro: "piu" */
+  shoot() { tone(1500, .11, 'square', 0, .09, 420); },
+  /* estourou bandeira errada com pulo: "plop" + plim */
+  stomp() { noise(.08, 900, 'lowpass', 0, .5); tone(180, .1, 'square', 0, .2, 70); tone(988, .12, 'triangle', .06, .16); tone(1319, .16, 'triangle', .12, .14); },
+  /* estourou bandeira errada com tiro: "pá" + plim */
+  pop() { noise(.07, 2500, 'bandpass', 0, .55, 1.5); tone(784, .1, 'triangle', .03, .16); tone(1175, .14, 'triangle', .08, .14); },
+  combo(n) { tone(660 + n * 110, .12, 'square', 0, .12, 1320 + n * 220); },
+  /* pegou a bandeira certa: arpejo alegre com moedinha */
+  got() { duck(.3, .5); [784, 988, 1175, 1568].forEach((f, i) => tone(f, .16, 'square', i * .07, .13)); tone(2093, .35, 'triangle', .28, .15); tone(2637, .3, 'sine', .32, .1); },
+  /* bandeira errada te pegou: pancada + buzina que desce */
+  hurt() { duck(.2, .45); noise(.15, 300, 'lowpass', 0, .8); tone(180, .1, 'square', 0, .25, 90); tone(330, .38, 'sawtooth', .06, .16, 140); tone(320, .38, 'sawtooth', .06, .12, 135); },
+  /* atirou na bandeira certa: "ô-ôu" */
+  oops() { duck(.2, .55); tone(523, .2, 'triangle', 0, .22); tone(392, .4, 'triangle', .22, .22, 370); tone(262, .4, 'square', .22, .07, 247); },
+  /* fase completa */
+  level() { duck(.15, 1.1); [523, 659, 784, 1046].forEach((f, i) => tone(f, .14, 'square', i * .1, .12)); tone(1318, .5, 'square', .42, .13, 0, 12); tone(1046, .5, 'triangle', .42, .12); },
+  /* perdeu todas as vidas: trombone triste "uá uá uá uááá" */
+  over() { [[392, 370], [370, 349], [349, 330]].forEach(([a, b], i) => { tone(a, .42, 'sawtooth', i * .48, .16, b); tone(a / 2, .42, 'triangle', i * .48, .14, b / 2); }); tone(330, 1.3, 'sawtooth', 1.44, .17, 247, 9); tone(165, 1.3, 'triangle', 1.44, .15, 123, 5); noise(.4, 200, 'lowpass', 2.6, .3); }
 };
 function say(text) {
   if (typeof text !== 'string') return;
@@ -467,11 +506,11 @@ function startMusic() {
   if (!$('#optMus').checked) return;
   const a = ac(); if (!a) return;
   if (!MUS.out) {
-    MUS.out = a.createGain(); MUS.out.gain.value = .55; MUS.out.connect(a.destination);
+    MUS.out = a.createGain(); MUS.out.gain.value = .4; MUS.out.connect(a.destination);
     MUS.noise = a.createBuffer(1, a.sampleRate, a.sampleRate);
     const d = MUS.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  MUS.out.gain.cancelScheduledValues(a.currentTime); MUS.out.gain.setValueAtTime(.55, a.currentTime);
+  MUS.out.gain.cancelScheduledValues(a.currentTime); MUS.out.gain.setValueAtTime(.4, a.currentTime);
   if (!MUS.timer) { MUS.next = 0; MUS.timer = setInterval(sched, 25); }
 }
 function stopMusic() {
@@ -590,7 +629,7 @@ $('#againBtn').addEventListener('click', start);
 $('#menuBtn').addEventListener('click', () => { mode = 'menu'; renderGrid(); show('home'); });
 
 function gameOver() {
-  mode = 'menu'; stopMusic(); sfx.over();
+  mode = 'menu'; stopMusic();
   const prev = store.get('aventura:rec');
   const isRec = !prev || S.pts > prev.pts;
   if (isRec && S.pts > 0) store.set('aventura:rec', { pts: S.pts, lvl: S.lvl });
@@ -708,7 +747,7 @@ function hurt(f) {
   shake(.55); S.stop = .07; sfx.hurt();
   popText(p.x, p.y - PH - 30, NAME[f.code] || 'Ai!', '#fff', true, 'te pegou!', '#FF7A63');
   killFlag(f, false);
-  if (S.hearts <= 0) { mode = 'dying'; S.dieT = 1.4; }
+  if (S.hearts <= 0) { mode = 'dying'; S.dieT = 2.6; stopMusic(); sfx.over(); }
 }
 function killFlag(f, points, extra) {
   f.alive = false; f.dying = .01;
@@ -825,7 +864,7 @@ function step() {
       if (f.correct) {
         f.alive = false; f.dying = .01; burst(f.x, f.y, sprite(f.code).cols, 14);
         popText(f.x, f.y - 36, 'Essa era a certa!', '#FF7A63', true);
-        if (p.inv <= 0) { S.hearts--; p.inv = 1.2; S.flash = .2; shake(.4); sfx.hurt(); if (S.hearts <= 0) { mode = 'dying'; S.dieT = 1.4; p.vy = -500; } }
+        sfx.oops(); if (p.inv <= 0) { S.hearts--; p.inv = 1.2; S.flash = .2; shake(.4); if (S.hearts <= 0) { mode = 'dying'; S.dieT = 2.6; p.vy = -500; stopMusic(); sfx.over(); } }
       } else { killFlag(f, 25); sfx.pop(); }
       break;
     }
