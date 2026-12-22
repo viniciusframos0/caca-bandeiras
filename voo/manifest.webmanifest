@@ -1,0 +1,19 @@
+{
+  "name": "Caça-Bandeiras: Voo",
+  "short_name": "Voo",
+  "description": "Voe pela bandeira certa e estoure as outras com jabuticabas. Cada fase é em um país diferente!",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0F5A73",
+  "theme_color": "#0F5A73",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
